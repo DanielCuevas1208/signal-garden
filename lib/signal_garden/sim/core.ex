@@ -117,7 +117,7 @@ defmodule SignalGarden.Sim.Core do
 
   @enforce_keys [:scenario]
 
-  @derive {Inspect, except: [:rng, :full_event_log]}
+  @derive {Inspect, except: [:rng, :full_event_log, :event_sink]}
   defstruct(
     scenario: nil,
     topology: nil,
@@ -167,6 +167,7 @@ defmodule SignalGarden.Sim.Core do
     history: [],
     event_log: [],
     full_event_log: nil,
+    event_sink: nil,
     edge_activity: %{},
     status: :idle,
     steps: 0,
@@ -189,9 +190,18 @@ defmodule SignalGarden.Sim.Core do
   """
   def new(%SignalGarden.Sim.Scenario{} = scenario, opts \\ []) do
     trace = Keyword.get(opts, :trace, :rolling)
+    event_sink = Keyword.get(opts, :event_sink)
 
     if trace not in [:rolling, :full] do
       raise ArgumentError, "trace must be :rolling or :full"
+    end
+
+    if event_sink != nil and !is_function(event_sink, 1) do
+      raise ArgumentError, "event_sink must be a unary function or nil"
+    end
+
+    if event_sink != nil and trace == :full do
+      raise ArgumentError, "event_sink cannot be combined with trace: :full"
     end
 
     topology = scenario.topology
@@ -204,6 +214,7 @@ defmodule SignalGarden.Sim.Core do
       nodes: nodes,
       rng: rng,
       full_event_log: if(trace == :full, do: [], else: nil),
+      event_sink: event_sink,
       origin: scenario.origin,
       latest: latest_for(scenario),
       mode: scenario.mode,
@@ -673,6 +684,10 @@ defmodule SignalGarden.Sim.Core do
         nil -> nil
         log -> [entry | log]
       end
+
+    if is_function(state.event_sink, 1) do
+      state.event_sink.(entry)
+    end
 
     %{state | event_log: event_log, full_event_log: full_event_log}
   end

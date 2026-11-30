@@ -287,6 +287,31 @@ defmodule SignalGarden.Sim.Replay do
   end
 
   @doc """
+  Write a trace artifact while retaining only a rolling in-memory window.
+
+  Each event is written as JSON during replay. The rolling window stays at the
+  default log size, so export memory does not grow with trace length.
+  """
+  @spec stream_export_trace(Scenario.t() | atom() | String.t() | Path.t(), Path.t()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def stream_export_trace(target, path) when is_binary(path) do
+    scenario = resolve_target(target)
+
+    with :ok <- File.mkdir_p(Path.dirname(path)),
+         {:ok, device} <- File.open(path, [:write, :utf8]) do
+      try do
+        stream_state = stream_writer_open(device, scenario)
+        sink = stream_writer_sink(stream_state)
+        core = scenario |> Core.new(event_sink: sink) |> run_to_completion_from_core()
+        {:ok, event_count} = stream_writer_close(stream_state, device, core)
+        {:ok, event_count}
+      after
+        File.close(device)
+      end
+    end
+  end
+
+  @doc """
   Check a trace artifact against a fresh deterministic replay.
 
   The function validates `format`, event order, event count, and summary fields.
@@ -488,6 +513,11 @@ defmodule SignalGarden.Sim.Replay do
   defp run_to_completion(%Scenario{} = scenario, opts \\ []) do
     scenario
     |> Core.new(opts)
+    |> run_to_completion_from_core()
+  end
+
+  defp run_to_completion_from_core(%Core{} = core) do
+    core
     |> Core.command({:set_status, :running})
     |> then(fn state ->
       Enum.reduce_while(1..@max_batches//1, state, fn _, acc ->
@@ -500,6 +530,37 @@ defmodule SignalGarden.Sim.Replay do
         end
       end)
     end)
+  end
+
+  defp stream_writer_open(device, %Scenario{} = scenario) do
+    scenario_json = Jason.encode!(scenario_metadata(scenario))
+
+    IO.write(device, "{\"format\":1,\"scenario\":")
+    IO.write(device, scenario_json)
+    IO.write(device, ",\"events\":[")
+
+    %{device: device, first?: :atomics.new(1, []), count: :atomics.new(1, [])}
+  end
+
+  defp stream_writer_sink(%{device: device, first?: first?, count: count}) do
+    fn entry ->
+      :atomics.add(count, 1, 1)
+
+      json = entry |> normalize_event() |> Jason.encode!()
+
+      prefix = if(:atomics.exchange(first?, 1, 1) == 0, do: "", else: ",")
+
+      IO.write(device, prefix <> json)
+    end
+  end
+
+  defp stream_writer_close(%{count: count}, device, %Core{} = core) do
+    event_count = :atomics.get(count, 1)
+    summary = Jason.encode!(summarize(core))
+    IO.write(device, "],\"event_count\":#{event_count},\"summary\":")
+    IO.write(device, summary)
+    IO.write(device, "}\n")
+    {:ok, event_count}
   end
 
   defp full_trace(%Core{full_event_log: events}) when is_list(events) do

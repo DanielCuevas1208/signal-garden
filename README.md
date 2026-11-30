@@ -448,6 +448,7 @@ path to run a single scenario. Add an option to change the output:
 | `--json` | One JSON document with a summary per scenario |
 | `--trace` | The recent event trace as JSON |
 | `--export-trace PATH` | The complete ordered trace and summary metadata |
+| `--stream-export-trace PATH` | The complete trace with bounded replay memory |
 | `--counterexample` | Compact evidence for one stalled scenario |
 | `--export-counterexample PATH` | Write stalled evidence to a JSON file |
 | `--verify-trace PATH` | Check a trace artifact against a fresh replay |
@@ -501,6 +502,26 @@ The `events` field uses oldest-first order.
 
 Use the artifact to compare event order with deterministic replay summaries.
 The default interactive trace remains bounded.
+
+## Streaming trace export
+
+The bulk export keeps every event in memory. The streaming export writes each event during replay.
+
+Run this command:
+
+```text
+mix signal_garden.replay --stream-export-trace tmp/grid-trace.json grid
+```
+
+The task prints one line:
+
+```text
+streamed tmp/grid-trace.json (564 events)
+```
+
+The artifact uses the same JSON shape as `--export-trace`.
+Replay keeps the rolling window at 80 events.
+Pass `--verify-trace` after a stream export to confirm event order and summary fields.
 
 ## Trace verification
 
@@ -647,7 +668,8 @@ A debit does not erase an earlier credit.
 - Persistence is out of scope: a restart reloads the default scenario.
 - Imported scenarios use a custom topology. They do not appear in the catalog list or comparison picker.
 - The event trace is a rolling window of the 80 most recent events.
-- Full trace export retains every event in memory during the opt-in replay.
+- Bulk full trace export retains every event in memory during the opt-in replay.
+- Streaming full trace export avoids a full in-memory event list during replay.
 - Counterexamples inspect permanent barriers after a bounded deterministic replay.
 
 ## Roadmap

@@ -24,6 +24,23 @@ defmodule SignalGarden.Sim.CoreTest do
     assert a.event_log == b.event_log
   end
 
+  test "event_sink streams without a full event log" do
+    count = :atomics.new(1, [])
+
+    sink = fn _entry ->
+      :atomics.add(count, 1, 1)
+    end
+
+    core =
+      Scenarios.fetch(:grid)
+      |> Core.new(event_sink: sink)
+      |> run_to_converge()
+
+    assert core.full_event_log == nil
+    assert length(core.event_log) == core.log_size
+    assert :atomics.get(count, 1) > core.log_size
+  end
+
   test "full trace capture keeps the rolling window bounded" do
     rolling = run_to_completion(:grid)
 
