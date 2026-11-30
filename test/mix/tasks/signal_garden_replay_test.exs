@@ -57,6 +57,27 @@ defmodule Mix.Tasks.SignalGarden.ReplayTest do
     assert output =~ "trace verified"
   end
 
+  test "streams a complete trace artifact with bounded replay memory" do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "signal-garden-task-stream-#{System.unique_integer([:positive])}.json"
+      )
+
+    on_exit(fn -> File.rm(path) end)
+
+    output = capture_io(fn -> Replay.run(["--stream-export-trace", path, "grid"]) end)
+    artifact = path |> File.read!() |> Jason.decode!()
+
+    assert output =~ "streamed #{path}"
+    assert artifact["scenario"]["id"] == "grid"
+    assert artifact["event_count"] > 80
+    assert length(artifact["events"]) == artifact["event_count"]
+
+    verify_output = capture_io(fn -> Replay.run(["--verify-trace", path]) end)
+    assert verify_output =~ "trace verified"
+  end
+
   test "exports a complete trace artifact" do
     path =
       Path.join(

@@ -110,6 +110,29 @@ The README includes sample counterexample output.
 
 ## Current release
 
+### `streaming-trace-export` — Complete
+
+Outcome: Export very long traces without retaining the full list.
+
+Bounded deliverable: Stream JSON events to a file during replay.
+
+Acceptance:
+
+- Keep the interactive window bounded.
+- Bound export memory independently from trace length.
+- Preserve deterministic event order.
+
+Verify:
+
+```text
+mix test test/signal_garden/sim/replay_test.exs test/signal_garden/sim/core_test.exs
+mix test test/mix/tasks/signal_garden_replay_test.exs
+mix signal_garden.replay --stream-export-trace tmp/grid-trace.json grid
+mix signal_garden.replay --verify-trace tmp/grid-trace.json
+```
+
+Evidence: `Replay.stream_export_trace/2` and `--stream-export-trace` on the replay task.
+
 ### `trace-verifier` — Complete
 
 Outcome: Verify a trace artifact against a fresh deterministic replay.
@@ -133,20 +156,6 @@ mix signal_garden.replay --verify-trace tmp/grid-trace.json
 
 ## Future releases
 
-### `streaming-trace-export` — Planned
-
-Outcome: Export very long traces without retaining the full list.
-
-Bounded deliverable: Stream JSON events to a file during replay.
-
-Acceptance:
-
-- Keep the interactive window bounded.
-- Bound export memory independently from trace length.
-- Preserve deterministic event order.
-
-Verify: `mix test test/signal_garden/sim/replay_test.exs`
-
 ### `counterexample-verifier` — Planned
 
 Outcome: Verify a stalled counterexample against a fresh replay.
@@ -160,5 +169,19 @@ Acceptance:
 - Return a non-zero status for altered evidence.
 
 Verify: `mix test test/mix/tasks/signal_garden_replay_test.exs`
+
+### `ndjson-trace-chunks` — Planned
+
+Outcome: Append trace events in newline-delimited form for large CI artifacts.
+
+Bounded deliverable: Add `--export-trace-ndjson PATH` with one event object per line.
+
+Acceptance:
+
+- Keep the rolling replay window bounded.
+- Write header metadata on the first line.
+- Preserve chronological order for long runs.
+
+Verify: `mix test test/signal_garden/sim/replay_test.exs`
 
 Blocked milestones: None.

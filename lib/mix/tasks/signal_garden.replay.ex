@@ -18,6 +18,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
       mix signal_garden.replay --json ring
       mix signal_garden.replay --trace ring
       mix signal_garden.replay --export-trace tmp/ring-trace.json ring
+      mix signal_garden.replay --stream-export-trace tmp/ring-trace.json ring
       mix signal_garden.replay --counterexample priv/scenarios/stalled.json
       mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios/stalled.json
       mix signal_garden.replay --verify-trace tmp/grid-trace.json
@@ -31,6 +32,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
     * `--json` - print summaries as one JSON document
     * `--trace` - print the recent event trace as JSON
     * `--export-trace PATH` - write the complete ordered trace to PATH
+    * `--stream-export-trace PATH` - stream the trace with bounded replay memory
     * `--counterexample` - print compact evidence for a stalled scenario
     * `--export-counterexample PATH` - write stalled evidence to PATH
     * `--verify-trace PATH` - check a trace artifact against a fresh replay
@@ -53,6 +55,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
     json: :boolean,
     trace: :boolean,
     export_trace: :string,
+    stream_export_trace: :string,
     counterexample: :boolean,
     export_counterexample: :string,
     verify_trace: :string,
@@ -89,6 +92,9 @@ defmodule Mix.Tasks.SignalGarden.Replay do
 
       opts[:export_trace] ->
         run_export_trace(opts[:export_trace], positional)
+
+      opts[:stream_export_trace] ->
+        run_stream_export_trace(opts[:stream_export_trace], positional)
 
       opts[:counterexample] ->
         run_counterexample(positional)
@@ -176,6 +182,23 @@ defmodule Mix.Tasks.SignalGarden.Replay do
 
       {:error, reason} ->
         raise ArgumentError, "cannot write trace #{inspect(path)}: #{inspect(reason)}"
+    end
+  end
+
+  defp run_stream_export_trace(path, targets) do
+    target =
+      case targets do
+        [] -> :line
+        [target] -> target
+        _ -> raise ArgumentError, "--stream-export-trace accepts one scenario target"
+      end
+
+    case Replay.stream_export_trace(target, path) do
+      {:ok, event_count} ->
+        IO.puts("streamed #{path} (#{event_count} events)")
+
+      {:error, reason} ->
+        raise ArgumentError, "cannot stream trace #{inspect(path)}: #{inspect(reason)}"
     end
   end
 

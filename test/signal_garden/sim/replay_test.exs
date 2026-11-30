@@ -167,6 +167,38 @@ defmodule SignalGarden.Sim.ReplayTest do
              |> Enum.all?(fn [a, b] -> a.t <= b.t end)
     end
 
+    test "stream export matches in-memory export and passes verification" do
+      bulk_path =
+        Path.join(
+          System.tmp_dir!(),
+          "signal-garden-trace-bulk-#{System.unique_integer([:positive])}.json"
+        )
+
+      stream_path =
+        Path.join(
+          System.tmp_dir!(),
+          "signal-garden-trace-stream-#{System.unique_integer([:positive])}.json"
+        )
+
+      on_exit(fn ->
+        File.rm(bulk_path)
+        File.rm(stream_path)
+      end)
+
+      assert {:ok, bulk_count} = Replay.export_trace(:grid, bulk_path)
+      assert {:ok, stream_count} = Replay.stream_export_trace(:grid, stream_path)
+
+      assert stream_count == bulk_count
+
+      bulk = bulk_path |> File.read!() |> Jason.decode!()
+      streamed = stream_path |> File.read!() |> Jason.decode!()
+
+      assert streamed["events"] == bulk["events"]
+      assert streamed["summary"] == bulk["summary"]
+      assert {:ok, report} = Replay.verify_trace(stream_path)
+      assert report.event_order
+    end
+
     test "exports ordered events with deterministic summary metadata" do
       path =
         Path.join(
