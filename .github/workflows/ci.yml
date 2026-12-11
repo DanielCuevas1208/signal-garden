@@ -78,6 +78,7 @@ jobs:
         run: |
           mix signal_garden.replay --export-counterexample tmp/stalled-counterexample.json priv/scenarios/stalled.json
           test -s tmp/stalled-counterexample.json
+          mix signal_garden.replay --verify-counterexample tmp/stalled-counterexample.json
 
       - name: Verify headless replay determinism
         run: mix signal_garden.replay --check-all

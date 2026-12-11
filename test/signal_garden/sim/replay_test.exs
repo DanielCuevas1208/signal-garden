@@ -290,6 +290,84 @@ defmodule SignalGarden.Sim.ReplayTest do
     end
   end
 
+  describe "verify_counterexample/1" do
+    test "accepts a counterexample artifact exported from the same scenario" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "signal-garden-verify-cx-#{System.unique_integer([:positive])}.json"
+        )
+
+      on_exit(fn -> File.rm(path) end)
+
+      assert {:ok, _count} = Replay.export_counterexample(@stalled_path, path)
+      assert {:ok, report} = Replay.verify_counterexample(path)
+
+      assert report.scenario == "stalled"
+      assert report.blocking_event_count > 0
+      assert report.format
+      assert report.status
+      assert report.isolated_nodes
+      assert report.reached_nodes
+      assert report.barriers
+      assert report.blocking_events
+      assert report.blocking_event_count_match
+      assert report.replay_metadata
+    end
+
+    test "rejects altered isolated nodes" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "signal-garden-verify-cx-bad-#{System.unique_integer([:positive])}.json"
+        )
+
+      on_exit(fn -> File.rm(path) end)
+
+      assert {:ok, _} = Replay.export_counterexample(@stalled_path, path)
+
+      artifact =
+        path
+        |> File.read!()
+        |> Jason.decode!()
+        |> Map.put("isolated_nodes", [4])
+
+      File.write!(path, Jason.encode!(artifact))
+
+      assert {:error, {:mismatch, report}} = Replay.verify_counterexample(path)
+      refute report.isolated_nodes
+      assert report.barriers
+    end
+
+    test "rejects unsupported format versions" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "signal-garden-verify-cx-format-#{System.unique_integer([:positive])}.json"
+        )
+
+      on_exit(fn -> File.rm(path) end)
+
+      File.write!(
+        path,
+        Jason.encode!(%{
+          "format" => 9,
+          "status" => "stalled",
+          "scenario" => %{"id" => "stalled"},
+          "isolated_nodes" => [],
+          "reached_nodes" => [],
+          "barriers" => %{},
+          "blocking_event_count" => 0,
+          "blocking_events" => [],
+          "replay_status" => "running",
+          "replay_steps" => 0
+        })
+      )
+
+      assert {:error, {:unsupported_format, 9}} = Replay.verify_counterexample(path)
+    end
+  end
+
   describe "counterexample/1" do
     test "identifies isolated nodes and blocking events" do
       assert {:ok, evidence} = Replay.counterexample(@stalled_path)

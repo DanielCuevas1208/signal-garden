@@ -105,6 +105,24 @@ defmodule Mix.Tasks.SignalGarden.ReplayTest do
     refute Map.has_key?(evidence, "events")
   end
 
+  test "verifies an exported counterexample artifact" do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "signal-garden-task-verify-cx-#{System.unique_integer([:positive])}.json"
+      )
+
+    on_exit(fn -> File.rm(path) end)
+
+    capture_io(fn -> Replay.run(["--export-counterexample", path, @stalled_path]) end)
+
+    output = capture_io(fn -> Replay.run(["--verify-counterexample", path]) end)
+
+    assert output =~ "ok"
+    assert output =~ "stalled"
+    assert output =~ "counterexample verified"
+  end
+
   test "exports a stalled counterexample artifact" do
     path =
       Path.join(
@@ -144,6 +162,7 @@ defmodule Mix.Tasks.SignalGarden.ReplayTest do
     assert output =~ "--export-trace"
     assert output =~ "--counterexample"
     assert output =~ "--verify-trace"
+    assert output =~ "--verify-counterexample"
     assert output =~ "exactly two"
   end
 

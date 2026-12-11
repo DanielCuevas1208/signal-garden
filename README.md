@@ -452,6 +452,7 @@ path to run a single scenario. Add an option to change the output:
 | `--counterexample` | Compact evidence for one stalled scenario |
 | `--export-counterexample PATH` | Write stalled evidence to a JSON file |
 | `--verify-trace PATH` | Check a trace artifact against a fresh replay |
+| `--verify-counterexample PATH` | Check stalled evidence against a fresh replay |
 | `--compare left right` | Paired summaries, deltas, and recent traces as JSON |
 | `--check` | A determinism check for one scenario |
 | `--check-all` | A determinism check for every scenario |
@@ -575,6 +576,27 @@ mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios
 The evidence stays compact. It includes up to twelve blocking events.
 Run the command again to reproduce the same stalled state.
 
+## Counterexample verification
+
+The replay task can confirm that stored stalled evidence matches a fresh replay.
+
+Run these commands:
+
+```text
+mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios/stalled.json
+mix signal_garden.replay --verify-counterexample tmp/stalled.json
+```
+
+A successful check prints one line:
+
+```text
+ok      stalled (20 blocking events, counterexample verified)
+```
+
+The task checks format, isolated nodes, barriers, and blocking events.
+It exits with a non-zero status when evidence was altered.
+The CI workflow runs this check after each counterexample export.
+
 ## Status model
 
 PN-counter summaries include the signed balance, credit total, and debit total.
@@ -638,7 +660,7 @@ mix test
 The suite covers the deterministic core and each CRDT.
 It covers topology, scenario codecs, the catalog, link cuts, the engine,
 the LiveView, scenario comparison, headless replay, full trace export,
-trace verification, and stalled counterexamples.
+trace verification, counterexample verification, and stalled counterexamples.
 Tests never sleep or read the wall clock. Each core test replays a scenario
 and checks the resulting state.
 

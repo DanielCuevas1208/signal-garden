@@ -72,6 +72,19 @@ defmodule SignalGarden.Sim.Replay do
           summary: boolean()
         }
 
+  @type verify_counterexample :: %{
+          scenario: String.t(),
+          blocking_event_count: non_neg_integer(),
+          format: boolean(),
+          status: boolean(),
+          isolated_nodes: boolean(),
+          reached_nodes: boolean(),
+          barriers: boolean(),
+          blocking_events: boolean(),
+          blocking_event_count_match: boolean(),
+          replay_metadata: boolean()
+        }
+
   @type counterexample :: %{
           format: 1,
           scenario: %{id: atom(), name: String.t(), mode: Core.mode(), seed: integer()},
@@ -391,6 +404,35 @@ defmodule SignalGarden.Sim.Replay do
   end
 
   @doc """
+  Check a counterexample artifact against a fresh stalled replay.
+
+  The function validates `format`, barrier fields, isolated nodes, and the
+  stored blocking events. It returns `{:error, {:mismatch, report}}` when
+  evidence differs.
+  """
+  @spec verify_counterexample(Path.t()) ::
+          {:ok, verify_counterexample()} | {:error, term()}
+  def verify_counterexample(path) when is_binary(path) do
+    with {:ok, json} <- File.read(path),
+         {:ok, stored} <- Jason.decode(json),
+         :ok <- artifact_format_ok(stored),
+         :ok <- artifact_counterexample_ok(stored),
+         {:ok, target} <- artifact_replay_target(stored),
+         {:ok, fresh} <- counterexample(target) do
+      report = verify_counterexample_report(stored, fresh)
+
+      if verify_counterexample_ok?(report) do
+        {:ok, report}
+      else
+        {:error, {:mismatch, report}}
+      end
+    else
+      {:error, :not_stalled} -> {:error, :not_stalled}
+      other -> other
+    end
+  end
+
+  @doc """
   Run a scenario twice and compare the outcomes.
 
   Returns a map with one boolean per compared field. A false field means the
@@ -646,13 +688,28 @@ defmodule SignalGarden.Sim.Replay do
   defp format_error(reason), do: inspect(reason)
 
   defp artifact_scenario_id(%{"scenario" => %{"id" => id}}) when is_binary(id) do
-    case Enum.find(Scenarios.catalog(), &(Atom.to_string(&1.id) == id)) do
-      %Scenario{id: scenario_id} -> {:ok, scenario_id}
-      nil -> {:error, :unknown_scenario}
-    end
+    artifact_replay_target(%{"scenario" => %{"id" => id}})
   end
 
   defp artifact_scenario_id(_), do: {:error, :missing_scenario}
+
+  defp artifact_replay_target(%{"scenario" => %{"id" => id}}) when is_binary(id) do
+    case Enum.find(Scenarios.catalog(), &(Atom.to_string(&1.id) == id)) do
+      %Scenario{id: scenario_id} ->
+        {:ok, scenario_id}
+
+      nil ->
+        path = Path.join([:code.priv_dir(:signal_garden), "scenarios", "#{id}.json"])
+
+        if File.exists?(path) do
+          {:ok, path}
+        else
+          {:error, :unknown_scenario}
+        end
+    end
+  end
+
+  defp artifact_replay_target(_), do: {:error, :missing_scenario}
 
   defp artifact_format_ok(%{"format" => 1}), do: :ok
   defp artifact_format_ok(%{"format" => version}), do: {:error, {:unsupported_format, version}}
@@ -686,5 +743,50 @@ defmodule SignalGarden.Sim.Replay do
 
   defp verify_trace_ok?(report) do
     report.format and report.event_count_match and report.event_order and report.summary
+  end
+
+  defp artifact_counterexample_ok(%{
+         "status" => "stalled",
+         "isolated_nodes" => isolated,
+         "reached_nodes" => reached,
+         "barriers" => barriers,
+         "blocking_event_count" => count,
+         "blocking_events" => events,
+         "replay_status" => _,
+         "replay_steps" => steps
+       })
+       when is_list(isolated) and is_list(reached) and is_map(barriers) and is_integer(count) and
+              count >= 0 and is_list(events) and is_integer(steps) and steps >= 0,
+       do: :ok
+
+  defp artifact_counterexample_ok(%{"status" => status}) when status != "stalled",
+    do: {:error, :invalid_status}
+
+  defp artifact_counterexample_ok(_), do: {:error, :missing_counterexample_fields}
+
+  defp verify_counterexample_report(stored, fresh) do
+    fresh_json = Jason.decode!(Jason.encode!(fresh))
+
+    count = Map.fetch!(stored, "blocking_event_count")
+
+    %{
+      scenario: fresh.scenario.id |> Atom.to_string(),
+      blocking_event_count: count,
+      format: true,
+      status: Map.fetch!(stored, "status") == "stalled",
+      isolated_nodes: stored["isolated_nodes"] == fresh_json["isolated_nodes"],
+      reached_nodes: stored["reached_nodes"] == fresh_json["reached_nodes"],
+      barriers: stored["barriers"] == fresh_json["barriers"],
+      blocking_events: stored["blocking_events"] == fresh_json["blocking_events"],
+      blocking_event_count_match: count == fresh.blocking_event_count,
+      replay_metadata:
+        stored["replay_status"] == fresh_json["replay_status"] and
+          stored["replay_steps"] == fresh_json["replay_steps"]
+    }
+  end
+
+  defp verify_counterexample_ok?(report) do
+    report.status and report.isolated_nodes and report.reached_nodes and report.barriers and
+      report.blocking_events and report.blocking_event_count_match and report.replay_metadata
   end
 end
