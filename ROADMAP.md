@@ -108,55 +108,24 @@ mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios
 
 The README includes sample counterexample output.
 
+- `streaming-trace-export` — Complete.
+  - Outcome: Export very long traces without retaining the full list.
+  - Acceptance: Bounded export memory and deterministic event order.
+  - Verify: `mix test test/signal_garden/sim/replay_test.exs test/mix/tasks/signal_garden_replay_test.exs`
+
+- `trace-verifier` — Complete.
+  - Outcome: Verify a trace artifact against a fresh deterministic replay.
+  - Acceptance: Format, order, count, and summary checks with non-zero exit on drift.
+  - Verify: `mix test test/mix/tasks/signal_garden_replay_test.exs`
+
+- `counterexample-verifier` — Complete.
+  - Outcome: Verify a stalled counterexample against a fresh replay.
+  - Acceptance: Barrier fields, isolated nodes, and blocking events match replay.
+  - Verify: `mix test test/mix/tasks/signal_garden_replay_test.exs`
+
 ## Current release
 
-### `streaming-trace-export` — Complete
-
-Outcome: Export very long traces without retaining the full list.
-
-Bounded deliverable: Stream JSON events to a file during replay.
-
-Acceptance:
-
-- Keep the interactive window bounded.
-- Bound export memory independently from trace length.
-- Preserve deterministic event order.
-
-Verify:
-
-```text
-mix test test/signal_garden/sim/replay_test.exs test/signal_garden/sim/core_test.exs
-mix test test/mix/tasks/signal_garden_replay_test.exs
-mix signal_garden.replay --stream-export-trace tmp/grid-trace.json grid
-mix signal_garden.replay --verify-trace tmp/grid-trace.json
-```
-
-Evidence: `Replay.stream_export_trace/2` and `--stream-export-trace` on the replay task.
-
-### `trace-verifier` — Complete
-
-Outcome: Verify a trace artifact against a fresh deterministic replay.
-
-Bounded deliverable: Add a `--verify-trace PATH` command.
-
-Acceptance:
-
-- Check artifact format and event order.
-- Compare the stored summary with replay output.
-- Return a non-zero status for altered evidence.
-
-Verify:
-
-```text
-mix test test/signal_garden/sim/replay_test.exs
-mix test test/mix/tasks/signal_garden_replay_test.exs
-mix signal_garden.replay --export-trace tmp/grid-trace.json grid
-mix signal_garden.replay --verify-trace tmp/grid-trace.json
-```
-
-## Future releases
-
-### `counterexample-verifier` — Planned
+### `counterexample-verifier` — Complete
 
 Outcome: Verify a stalled counterexample against a fresh replay.
 
@@ -168,7 +137,18 @@ Acceptance:
 - Compare isolated nodes with a fresh stalled replay.
 - Return a non-zero status for altered evidence.
 
-Verify: `mix test test/mix/tasks/signal_garden_replay_test.exs`
+Verify:
+
+```text
+mix test test/signal_garden/sim/replay_test.exs
+mix test test/mix/tasks/signal_garden_replay_test.exs
+mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios/stalled.json
+mix signal_garden.replay --verify-counterexample tmp/stalled.json
+```
+
+Evidence: `Replay.verify_counterexample/1` and `--verify-counterexample` on the replay task.
+
+## Future releases
 
 ### `ndjson-trace-chunks` — Planned
 
@@ -181,6 +161,19 @@ Acceptance:
 - Keep the rolling replay window bounded.
 - Write header metadata on the first line.
 - Preserve chronological order for long runs.
+
+Verify: `mix test test/signal_garden/sim/replay_test.exs`
+
+### `counterexample-scenario-hash` — Planned
+
+Outcome: Verify counterexamples that were exported from a file-only scenario.
+
+Bounded deliverable: Store a scenario digest in the artifact and resolve replay from it.
+
+Acceptance:
+
+- Verification works when the artifact has no catalog id match.
+- A changed scenario file fails verification with a clear status.
 
 Verify: `mix test test/signal_garden/sim/replay_test.exs`
 

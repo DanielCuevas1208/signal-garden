@@ -22,6 +22,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
       mix signal_garden.replay --counterexample priv/scenarios/stalled.json
       mix signal_garden.replay --export-counterexample tmp/stalled.json priv/scenarios/stalled.json
       mix signal_garden.replay --verify-trace tmp/grid-trace.json
+      mix signal_garden.replay --verify-counterexample tmp/stalled.json
       mix signal_garden.replay --compare ring cut
       mix signal_garden.replay --check ring
       mix signal_garden.replay --check-all
@@ -36,6 +37,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
     * `--counterexample` - print compact evidence for a stalled scenario
     * `--export-counterexample PATH` - write stalled evidence to PATH
     * `--verify-trace PATH` - check a trace artifact against a fresh replay
+    * `--verify-counterexample PATH` - check stalled evidence against a fresh replay
     * `--compare` - print paired summaries, metric deltas, and traces as JSON
     * `--check` - run a scenario twice and compare the outcomes
     * `--check-all` - run a determinism check for every catalog scenario
@@ -59,6 +61,7 @@ defmodule Mix.Tasks.SignalGarden.Replay do
     counterexample: :boolean,
     export_counterexample: :string,
     verify_trace: :string,
+    verify_counterexample: :string,
     compare: :boolean,
     check: :boolean,
     check_all: :boolean,
@@ -104,6 +107,9 @@ defmodule Mix.Tasks.SignalGarden.Replay do
 
       opts[:verify_trace] ->
         run_verify_trace(opts[:verify_trace])
+
+      opts[:verify_counterexample] ->
+        run_verify_counterexample(opts[:verify_counterexample])
 
       opts[:trace] ->
         run_trace(positional)
@@ -251,6 +257,35 @@ defmodule Mix.Tasks.SignalGarden.Replay do
 
       {:error, reason} ->
         raise ArgumentError, "cannot verify trace #{inspect(path)}: #{inspect(reason)}"
+    end
+  end
+
+  defp run_verify_counterexample(path) do
+    case Replay.verify_counterexample(path) do
+      {:ok, report} ->
+        IO.puts(
+          "ok      #{report.scenario} (#{report.blocking_event_count} blocking events, counterexample verified)"
+        )
+
+      {:error, {:mismatch, report}} ->
+        mismatched =
+          for {field, value} <- report,
+              field not in [:scenario, :blocking_event_count, :format] and value == false,
+              do: field
+
+        Mix.shell().error(
+          "Counterexample verification failed (#{Enum.join(mismatched, ", ")}): #{path}"
+        )
+
+        exit({:shutdown, 1})
+
+      {:error, :not_stalled} ->
+        Mix.shell().error("Counterexample verification failed: scenario is not stalled: #{path}")
+        exit({:shutdown, 1})
+
+      {:error, reason} ->
+        raise ArgumentError,
+              "cannot verify counterexample #{inspect(path)}: #{inspect(reason)}"
     end
   end
 
